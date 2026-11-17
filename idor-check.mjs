@@ -83,7 +83,10 @@ function routeUrl(path) {
 const mask = (s) => (s.length <= 12 ? "****" : `${s.slice(0, 6)}…${s.slice(-4)}`);
 const SECRET_KEYS = /(token|secret|password|passwd|api_?key|apikey|authorization|cookie|session|private|refresh)/i;
 const KNOWN_SECRETS = new Set(); // filled with tokens from the page and the test accounts' own tokens/passwords
-const randomLooking = (v) => v.length >= 24 && /[A-Za-z]/.test(v) && /\d/.test(v) && !/^\d{4}-\d\d-\d\d/.test(v) && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// An app path such as build/projects/<uuid> is proof, not a secret: lowercase words plus at least one UUID.
+const appPath = (v) => { const parts = v.split("/"); return parts.length > 1 && parts.some((p) => UUID.test(p)) && parts.every((p) => p === "" || UUID.test(p) || /^[a-z][a-z0-9_-]{0,22}$/.test(p)); };
+const randomLooking = (v) => v.length >= 24 && /[A-Za-z]/.test(v) && /\d/.test(v) && !/^\d{4}-\d\d-\d\d/.test(v) && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v) && !appPath(v);
 function redact(text) {
   let out = String(text);
   for (const k of [...KNOWN_SECRETS].sort((a, b) => b.length - a.length)) if (k && k.length >= 3) out = out.split(k).join(mask(k));
