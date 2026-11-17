@@ -115,7 +115,7 @@ async function http(method, url, headers = {}, body) {
   return new Promise((resolve) => {
     const req = (u.protocol === "https:" ? httpsMod : httpMod).request(u, { method, headers: { ...headers, ...(payload ? { "content-length": Buffer.byteLength(payload) } : {}) }, lookup: pinnedLookup, timeout: 15000 }, (res) => {
       const chunks = []; res.on("data", (c) => chunks.push(c));
-      res.on("end", () => { const text = Buffer.concat(chunks).toString(); let json; try { json = JSON.parse(text); } catch { json = undefined; } resolve({ status: res.statusCode, text, json }); });
+      res.on("end", () => { const text = Buffer.concat(chunks).toString(); let json; try { json = JSON.parse(text); } catch { json = undefined; } resolve({ status: res.statusCode, text, json, location: res.headers.location }); });
     });
     req.on("timeout", () => req.destroy(new Error("timed out after 15s")));
     req.on("error", (e) => resolve({ status: 0, text: String(e.message || e), json: undefined }));
@@ -124,11 +124,13 @@ async function http(method, url, headers = {}, body) {
   });
 }
 const ok2xx = (r) => r.status >= 200 && r.status < 300;
-const denied = (r) => [401, 403, 404].includes(r.status);
+// A redirect to a sign-in page is the app saying "log in first": a refusal, same as 401.
+const toLogin = (r) => r.status >= 300 && r.status < 400 && /(^|\/)(sign-?in|log-?in|auth|session)s?(\/|\?|#|$)/i.test(String(r.location || "").replace(/^https?:\/\/[^/]+/i, ""));
+const denied = (r) => [401, 403, 404].includes(r.status) || toLogin(r);
 const isEmpty = (r) => r.text.trim() === "" || ["[]", "{}", "null"].includes(r.text.trim());
 const errorShaped = (j) => j && typeof j === "object" && !Array.isArray(j) && Object.keys(j).length > 0 && Object.keys(j).every((k) => /^(error|errors|message|msg|code|detail|hint|status|statusCode)$/i.test(k));
 const hasData = (r) => ok2xx(r) && !isEmpty(r) && !errorShaped(r.json);
-const statusWord = (r) => (ok2xx(r) ? `${r.status}, empty` : String(r.status || "no answer"));
+const statusWord = (r) => (ok2xx(r) ? `${r.status}, empty` : toLogin(r) ? `${r.status}, sent to the sign-in page` : String(r.status || "no answer"));
 const short = (s, n = 240) => (s.length > n ? s.slice(0, n) + "…" : s);
 function jwtClaims(t) { try { return JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString()); } catch { return null; } }
 
