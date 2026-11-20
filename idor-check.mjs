@@ -190,8 +190,15 @@ async function scanSecrets(files) {
     for (const m of text.matchAll(NAMED)) {
       const [, name, val] = m;
       if (THIRD_PARTY.some(([, re]) => new RegExp(re.source).test(val)) || /^eyJ/.test(val) || /^(your|xxx|change|example|placeholder)/i.test(val)) continue;
+      // Route-name constants ("api/auth/verify") and enum self-names ("FORGOT_PASSWORD": "FORGOT_PASSWORD")
+      // trip the name test but hold no secret: skip them entirely.
+      if (/\//.test(val) || val === name || /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(val)) continue;
+      // Everything else that sits under a secret-ish name gets masked in later proofs, so a real value never leaks.
       found.appTokens.push({ name, val, url }); KNOWN_SECRETS.add(val);
-      report("FAIL", "secret in page code", `${name} (${mask(val)}) is shipped to every visitor in ${url}.`);
+      // But only raise a "leaked secret" alarm when the value looks like an actual key: a 16+ run of
+      // letters/digits carrying entropy (a digit, or mixed case). Keeps short labels from crying wolf.
+      const looksRandom = (val.match(/[A-Za-z0-9]{16,}/g) || []).some((s) => /[0-9]/.test(s) || (/[a-z]/.test(s) && /[A-Z]/.test(s)));
+      if (looksRandom) report("FAIL", "secret in page code", `${name} (${mask(val)}) is shipped to every visitor in ${url}.`);
     }
   }
   return found;
