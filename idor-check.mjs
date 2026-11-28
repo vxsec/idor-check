@@ -159,7 +159,7 @@ const THIRD_PARTY = [
   ["Private key", /(-----BEGIN [A-Z ]*PRIVATE KEY-----)/g, "FAIL"],
   ["Google API key", /\b(AIza[0-9A-Za-z_-]{35})\b/g, "INFO"],
 ];
-const NAMED = /\b([A-Za-z0-9_]*(?:secret|token|password|passwd|private|admin|api_?key)[A-Za-z0-9_]*)\s*[:=]\s*['"`]([^'"`\s]{12,})['"`]/gi;
+const NAMED = /\b([A-Za-z0-9_]*(?:secret|token|password|passwd|private|admin|api_?key|(?:service|access|auth|master|signing|encryption)_?key)[A-Za-z0-9_]*)\s*[:=]\s*['"`]([^'"`\s]{12,})['"`]/gi;
 
 async function fetchBundle() {
   const files = new Map();
@@ -169,8 +169,9 @@ async function fetchBundle() {
     try { if (new URL(url).origin !== BASE) continue; } catch { continue; }
     const r = await http("GET", url); if (!ok2xx(r)) continue;
     files.set(url, r.text);
-    const refs = [...r.text.matchAll(/<script[^>]+src=["']([^"']+)["']/g), ...r.text.matchAll(/<link[^>]+href=["']([^"']+\.m?js[^"']*)["']/g),
-      ...r.text.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+\.m?js)["']/g), ...r.text.matchAll(/["'](\/[^"'\s]+\.m?js)["']/g)].map((m) => m[1]);
+    // Quoted or not: minified pages often write <script src=/app.js> without quotes.
+    const refs = [...r.text.matchAll(/<script[^>]+src=(?:["']([^"']+)["']|([^\s"'>]+))/g), ...r.text.matchAll(/<link[^>]+href=(?:["']([^"']+\.m?js[^"']*)["']|([^\s"'>]+\.m?js[^\s"'>]*))/g),
+      ...r.text.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+\.m?js)["']/g), ...r.text.matchAll(/["'](\/[^"'\s]+\.m?js)["']/g)].map((m) => m[1] || m[2]).filter(Boolean);
     for (const ref of refs) { try { queue.push(new URL(ref, url).href); } catch {} }
   }
   return files;
@@ -277,7 +278,7 @@ async function checkAdminRoutes(found) {
     judgeAdmin("logged out", p, url, await http("GET", url, routeHeaders(null)));
     // Your OWN app's tokens found in the page code: do they open this route? Third-party keys are never sent.
     for (const t of found.appTokens) {
-      for (const h of ["authorization", "x-api-key", "x-admin-token", "x-access-token", "api-key"]) {
+      for (const h of ["authorization", "x-api-key", "x-admin-token", "x-access-token", "api-key", "x-service-key", "x-auth-token", "x-api-token"]) {
         const r = await http("GET", url, { [h]: h === "authorization" ? `Bearer ${t.val}` : t.val });
         if (hasData(r)) { report("FAIL", "leaked token", `${t.name} from your page code opens ${p} with no login (sent as ${h}).`, proofOf(`token from page code in ${h}, no login`, "GET", url, r)); break; }
       }
