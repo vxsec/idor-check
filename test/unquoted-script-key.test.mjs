@@ -34,8 +34,8 @@ for (const [NAME, HDR] of [["serviceKey", "x-service-key"], ["accessKey", "x-aut
   });
   server.close();
   assert.match(out, new RegExp(NAME), "key in the unquoted script file was not reported");
-  assert.match(out, new RegExp(`${NAME} from your page code opens /api/admin/export with no login \\(sent as ${HDR}\\)`), "the key opening the admin route was not proven");
-  assert.match(out, /FAIL/, "no failing verdict for an open admin route");
+  // The FAIL verdict must sit on the leaked-token line itself, not anywhere in the output.
+  assert.match(out, new RegExp(`^FAIL\\s+leaked token: ${NAME} from your page code opens /api/admin/export with no login \\(sent as ${HDR}\\)`, "m"), "the key opening the admin route was not proven");
   assert.doesNotMatch(out, new RegExp(KEY), "key value shown unmasked");
   assert.doesNotMatch(out, /siteKey/, "a public site key was reported as a secret");
 });
